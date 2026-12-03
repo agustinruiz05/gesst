@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Reservá tu cancha de fútbol 5 en Neuquén.">
+  <title>Cancha Demo Neuquén | Reservas</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    body { background:#101827; color:#f8fafc; }
+    .slot { transition:.2s; }
+    .slot:disabled { opacity:.7; cursor:not-allowed; }
+    .slot.free { background:#166534; }
+    .slot.free:hover { background:#15803d; transform:translateY(-2px); }
+    .slot.busy { background:#991b1b; }
+    .slot.selected { outline:3px solid #facc15; }
+    .field { background:#1e293b; border:1px solid #475569;
+      border-radius:10px; padding:12px; width:100%; color:white; }
+    .field:focus { outline:2px solid #22c55e; }
+  </style>
+</head>
+
+<body class="min-h-screen">
+  <header class="bg-slate-900 border-b border-slate-700 p-5">
+    <div class="max-w-3xl mx-auto">
+      <p class="text-green-400 font-bold tracking-widest text-sm">
+        CANCHA DEMO NEUQUÉN
+      </p>
+      <h1 class="text-3xl font-black mt-2">Reservá tu cancha</h1>
+      <p class="text-slate-400 mt-1">Fútbol 5 · Elegí tu horario</p>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto p-4 space-y-6">
+
+    <section class="bg-slate-800 rounded-2xl p-5">
+      <h2 class="text-xl font-bold mb-4">1. Elegí el día</h2>
+      <input type="date" id="fecha" class="field">
+      
+      <h2 class="text-xl font-bold mt-6 mb-3">2. Elegí la cancha</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <button class="field font-bold" id="cancha1"
+          onclick="elegirCancha('Cancha 1')">⚽ Cancha 1</button>
+        <button class="field font-bold" id="cancha2"
+          onclick="elegirCancha('Cancha 2')">⚽ Cancha 2</button>
+      </div>
+      <p id="canchaElegida" class="text-green-400 mt-3 text-sm">
+        Seleccioná una cancha.
+      </p>
+    </section>
+
+    <section class="bg-slate-800 rounded-2xl p-5">
+      <h2 class="text-xl font-bold mb-2">3. Elegí el horario</h2>
+      <div class="flex gap-4 text-xs mb-4 flex-wrap">
+        <span>🟩 Disponible</span>
+        <span>🟥 Ocupado</span>
+        <span>🟨 Seleccionado</span>
+      </div>
+      <div id="horarios" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <p class="text-slate-400 col-span-full">
+          Elegí una fecha y una cancha.
+        </p>
+      </div>
+      <p id="estadoCarga" class="text-sm text-slate-400 mt-4"></p>
+    </section>
+
+    <section id="formulario" class="bg-slate-800 rounded-2xl p-5 hidden">
+      <h2 class="text-xl font-bold mb-4">4. Confirmá tu reserva</h2>
+      <div class="bg-slate-900 rounded-xl p-4 mb-4">
+        <p id="resumen" class="text-green-400 font-bold"></p>
+      </div>
+
+      <form id="reservaForm" class="space-y-4">
+        <div>
+          <label class="block mb-2 text-sm">Nombre completo</label>
+          <input id="nombre" class="field" required maxlength="100"
+            placeholder="Tu nombre">
+        </div>
+        <div>
+          <label class="block mb-2 text-sm">Teléfono</label>
+          <input id="telefono" class="field" required maxlength="30"
+            type="tel" placeholder="Tu número de WhatsApp">
+        </div>
+        <button id="confirmar" type="submit"
+          class="w-full bg-green-600 hover:bg-green-500 rounded-xl p-4 font-bold">
+          Confirmar y avisar por WhatsApp
+        </button>
+      </form>
+      <p class="text-xs text-slate-400 mt-3">
+        La reserva se registra en el sistema antes de abrir WhatsApp.
+      </p>
+    </section>
+
+    <section class="bg-slate-800 rounded-2xl p-5">
+      <h2 class="text-lg font-bold">Información</h2>
+      <p class="text-slate-400 text-sm mt-2">
+        Los horarios ocupados se bloquean automáticamente.
+        Si necesitás ayuda, comunicate con el establecimiento.
+      </p>
+    </section>
+
+    <section class="border-t border-slate-700 pt-5">
+      <button onclick="abrirAdmin()"
+        class="text-slate-500 text-sm hover:text-white">
+        ⚙ Administración del local
+      </button>
+
+      <div id="adminLogin" class="hidden bg-slate-800 p-5 rounded-xl mt-4">
+        <h2 class="font-bold mb-3">Acceso administrador</h2>
+        <input id="claveAdmin" type="password" class="field"
+          placeholder="Clave de administrador">
+        <button onclick="ingresarAdmin()"
+          class="bg-green-600 p-3 rounded-lg w-full mt-3 font-bold">
+          Entrar
+        </button>
+        <p id="errorAdmin" class="text-red-400 text-sm mt-2"></p>
+      </div>
+
+      <div id="adminPanel" class="hidden bg-slate-800 p-5 rounded-xl mt-4">
+        <div class="flex justify-between items-center gap-2">
+          <h2 class="font-bold text-xl">Panel del dueño</h2>
+          <button onclick="cerrarAdmin()" class="text-red-400 text-sm">
+            Cerrar
+          </button>
+        </div>
+        <label class="block mt-4 mb-2 text-sm">Turnos del día</label>
+        <input type="date" id="fechaAdmin" class="field"
+          onchange="cargarAdmin()">
+        <div id="listaAdmin" class="mt-4 space-y-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-slate-500 text-xs p-6">
+    Cancha Demo Neuquén · Sistema de reservas
+  </footer>
+
+<script>
+  // ==========================================
+  // CONFIGURACIÓN: COMPLETAR ESTOS DATOS
+  // ==========================================
+
+  const SUPABASE_URL = "https://umzhcpmguepsmjhtbxvp.supabase.co";
+
+  const SUPABASE_ANON_KEY = "PEGAR_AQUI_TU_SB_PUBLISHABLE_KEY";
+
+  // Número de WhatsApp del local con código de país.
+  // Ejemplo de formato argentino: 5492991234567
+  // Dejar vacío para abrir WhatsApp con el mensaje preparado.
+  const CANCHA_WHATSAPP = "";
+
+  // Clave de demostración. NO es seguridad real.
+  const CLAVE_ADMIN = "1234";
+
+  // ==========================================
+
+  const db = supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+
+  const horariosDisponibles = [
+    "14:00", "15:00", "16:00", "17:00", "18:00",
+    "19:00", "20:00", "21:00", "22:00", "23:00"
+  ];
+
+  let canchaSeleccionada = "";
+  let horaSeleccionada = "";
+  let reservas = [];
+  let cargando = false;
+
+  const fechaInput = document.getElementById("fecha");
+  const hoy = fechaLocal();
+
+  function fechaLocal() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth()+1).padStart(2,"0");
+    const day = String(d.getDate()).padStart(2,"0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function escapar(texto) {
+    return String(texto ?? "").replace(/[&<>"']/g, c => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;",
+      '"':"&quot;", "'":"&#39;"
+    })[c]);
+  }
+
+  fechaInput.min = hoy;
+  fechaInput.value = hoy;
+  document.getElementById("fechaAdmin").value = hoy;
+
+  fechaInput.addEventListener("change", () => {
+    horaSeleccionada = "";
+    document.getElementById("formulario").classList.add("hidden");
+    cargarHorarios();
+  });
+
+  function elegirCancha(nombre) {
+    canchaSeleccionada = nombre;
+    horaSeleccionada = "";
+
+    document.getElementById("canchaElegida").textContent =
+      "Cancha seleccionada: " + nombre;
+
+    document.getElementById("cancha1").classList.toggle(
+      "border-green-400", nombre === "Cancha 1"
+    );
+    document.getElementById("cancha2").classList.toggle(
+      "border-green-400", nombre === "Cancha 2"
+    );
+
+    document.getElementById("formulario").classList.add("hidden");
+    cargarHorarios();
+  }
+
+  async function cargarHorarios() {
+    const contenedor = document.getElementById("horarios");
+    const estado = document.getElementById("estadoCarga");
+
+    if (!canchaSeleccionada || !fechaInput.value) {
+      contenedor.innerHTML =
+        '<p class="text-slate-400 col-span-full">Elegí fecha y cancha.</p>';
+      return;
+    }
+
+    if (fechaInput.value < hoy) {
+      contenedor.innerHTML =
+        '<p class="text-red-400 col-span-full">Elegí una fecha válida.</p>';
+      return;
+    }
+
+    cargando = true;
+    estado.textContent = "Consultando disponibilidad...";
+    contenedor.innerHTML =
+      '<p class="text-slate-400 col-span-full">Cargando horarios...</p>';
+
+    const { data, error } = await db
+      .from("turnos")
+      .select("id,fecha,hora,cancha,estado")
+      .eq("fecha", fechaInput.value)
+      .eq("cancha", canchaSeleccionada)
+      .neq("estado", "cancelado");
+
+    cargando = false;
+
+    if (error) {
+      estado.textContent = "No se pudieron cargar los horarios.";
+      console.error(error);
+      return;
+    }
+
+    reservas = data || [];
+    estado.textContent = "Disponibilidad actualizada.";
+
+    contenedor.innerHTML = "";
+
+    horariosDisponibles.forEach(hora => {
+      const ocupado = reservas.some(r =>
+        String(r.hora).slice(0,5) === hora
+      );
+
+      const boton = document.createElement("button");
+      boton.className = "slot rounded-xl p-4 font-bold " +
+        (ocupado ? "busy" : "free");
+
+      boton.textContent = hora + (ocupado ? " · Ocupado" : " · Libre");
+      boton.disabled = ocupado;
+
+      if (!ocupado) {
+        boton.onclick = () => seleccionarHora(hora, boton);
+      }
+
+      contenedor.appendChild(boton);
+    });
+  }
+
+  function seleccionarHora(hora, boton) {
+    horaSeleccionada = hora;
+
+    document.querySelectorAll(".slot").forEach(b =>
+      b.classList.remove("selected")
+    );
+
+    boton.classList.add("selected");
+
+    document.getElementById("resumen").textContent =
+      fechaInput.value + " · " + canchaSeleccionada + " · " + hora;
+
+    document.getElementById("formulario").classList.remove("hidden");
+    document.getElementById("formulario").scrollIntoView({
+      behavior:"smooth", block:"center"
+    });
+  }
+
+  document.getElementById("reservaForm").addEventListener(
+    "submit", async function(e) {
+      e.preventDefault();
+
+      if (cargando || !canchaSeleccionada ||
+          !horaSeleccionada || !fechaInput.value) {
+        alert("Seleccioná un horario disponible.");
+        return;
+      }
+
+      const nombre = document.getElementById("nombre").value.trim();
+      const telefono = document.getElementById("telefono").value.trim();
+      const boton = document.getElementById("confirmar");
+
+      if (!nombre || !telefono) {
+        alert("Completá tu nombre y teléfono.");
+        return;
+      }
+
+      boton.disabled = true;
+      boton.textContent = "Guardando reserva...";
+
+      const nuevaReserva = {
+        fecha: fechaInput.value,
+        hora: horaSeleccionada,
+        cancha: canchaSeleccionada,
+        cliente_nombre: nombre,
+        cliente_telefono: telefono,
+        estado: "reservado"
+      };
+
+      const { error } = await db
+        .from("turnos")
+        .insert([nuevaReserva]);
+
+      boton.disabled = false;
+      boton.textContent = "Confirmar y avisar por WhatsApp";
+
+      if (error) {
+        console.error(error);
+        if (error.code === "23505") {
+          alert("Ese horario acaba de ser reservado. Elegí otro.");
+        } else {
+          alert("No se pudo guardar la reserva. Revisá la conexión.");
+        }
+        await cargarHorarios();
+        return;
+      }
+
+      const mensaje =
+        "¡Hola! Quiero confirmar mi reserva en Cancha Demo Neuquén.%0A" +
+        "Nombre: " + encodeURIComponent(nombre) + "%0A" +
+        "Teléfono: " + encodeURIComponent(telefono) + "%0A" +
+        "Fecha: " + encodeURIComponent(fechaInput.value) + "%0A" +
+        "Cancha: " + encodeURIComponent(canchaSeleccionada) + "%0A" +
+        "Horario: " + encodeURIComponent(horaSeleccionada);
+
+      const destino = CANCHA_WHATSAPP
+        ? "https://wa.me/" + CANCHA_WHATSAPP + "?text=" + mensaje
+        : "https://wa.me/?text=" + mensaje;
+
+      alert("¡Tu turno quedó registrado!");
+
+      window.open(destino, "_blank");
+
+      horaSeleccionada = "";
+      document.getElementById("reservaForm").reset();
+      document.getElementById("formulario").classList.add("hidden");
+
+      await cargarHorarios();
+    }
+  );
+
+  // Actualización automática de disponibilidad
+  db.channel("turnos-en-vivo")
+    .on("postgres_changes", {
+      event:"*",
+      schema:"public",
+      table:"turnos"
+    }, () => {
+      cargarHorarios();
+      if (!document.getElementById("adminPanel").classList.contains("hidden")) {
+        cargarAdmin();
+      }
+    })
+    .subscribe();
+
+  // ==========================================
+  // ADMINISTRACIÓN
+  // ==========================================
+
+  function abrirAdmin() {
+    document.getElementById("adminLogin").classList.toggle("hidden");
+    document.getElementById("claveAdmin").value = "";
+    document.getElementById("errorAdmin").textContent = "";
+  }
+
+  function ingresarAdmin() {
+    const clave = document.getElementById("claveAdmin").value;
+
+    if (clave !== CLAVE_ADMIN) {
+      document.getElementById("errorAdmin").textContent =
+        "Clave incorrecta.";
+      return;
+    }
+
+    document.getElementById("adminLogin").classList.add("hidden");
+    document.getElementById("adminPanel").classList.remove("hidden");
+    document.getElementById("fechaAdmin").value = fechaLocal();
+
+    cargarAdmin();
+  }
+
+  function cerrarAdmin() {
+    document.getElementById("adminPanel").classList.add("hidden");
+  }
+
+  async function cargarAdmin() {
+    const fecha = document.getElementById("fechaAdmin").value;
+    const lista = document.getElementById("listaAdmin");
+
+    if (!fecha) return;
+
+    lista.textContent = "Cargando reservas...";
+
+    const { data, error } = await db
+      .from("turnos")
+      .select("*")
+      .eq("fecha", fecha)
+      .neq("estado", "cancelado")
+      .order("hora");
+
+    if (error) {
+      lista.textContent = "Error al consultar las reservas.";
+      console.error(error);
+      return;
+    }
+
+    lista.innerHTML = "";
+
+    if (!data || data.length === 0) {
+      lista.innerHTML =
+        '<p class="text-slate-400">No hay reservas para este día.</p>';
+      return;
+    }
+
+    data.forEach(turno => {
+      const tarjeta = document.createElement("div");
+      tarjeta.className = "bg-slate-900 rounded-xl p-4";
+
+      tarjeta.innerHTML = `
+        <div class="flex justify-between gap-3">
+          <div>
+            <p class="font-bold text-green-400">
+              ${escapar(String(turno.hora).slice(0,5))}
+              · ${escapar(turno.cancha)}
+            </p>
+            <p class="mt-1">${escapar(turno.cliente_nombre)}</p>
+            <p class="text-sm text-slate-400">
+              ${escapar(turno.cliente_telefono)}
+            </p>
+          </div>
+          <button class="bg-red-700 hover:bg-red-600 rounded-lg px-3 py-2 text-sm">
+            Cancelar
+          </button>
+        </div>
+      `;
+
+      tarjeta.querySelector("button").onclick = () =>
+        cancelarTurno(turno.id);
+
+      lista.appendChild(tarjeta);
+    });
+  }
+
+  async function cancelarTurno(id) {
+    if (!confirm("¿Querés cancelar esta reserva y liberar el horario?")) {
+      return;
+    }
+
+    const { error } = await db
+      .from("turnos")
+      .update({estado:"cancelado"})
+      .eq("id", id);
+
+    if (error) {
+      alert("No se pudo cancelar el turno.");
+      console.error(error);
+      return;
+    }
+
+    alert("Turno cancelado. Horario liberado.");
+    await cargarAdmin();
+    await cargarHorarios();
+  }
+
+  // Carga inicial
+  cargarHorarios();
+</script>
+</body>
+</html>
